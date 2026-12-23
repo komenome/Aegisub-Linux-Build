@@ -12,7 +12,7 @@ For terminal installation, download both the package and `SHA256SUMS` to the sam
 
 ```sh
 sha256sum -c SHA256SUMS
-sudo apt install ./aegisub_3.5.1-1~noble1_amd64.deb
+sudo apt install ./aegisub_3.5.1-1.noble1_amd64.deb
 ```
 
 Proceed only if the checksum reports OK. APT resolves runtime dependencies. To uninstall, run `sudo apt remove aegisub`. Check Releases manually for updates.

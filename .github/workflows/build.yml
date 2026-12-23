@@ -48,7 +48,7 @@ jobs:
           Description: Advanced subtitle editor with audio and video preview
            Unofficial build for Ubuntu 24.04 and Linux Mint 22.
           CONTROL
-          dpkg-deb --build --root-owner-group pkg aegisub_3.5.1-1~noble1_amd64.deb
+          dpkg-deb --build --root-owner-group pkg aegisub_3.5.1-1.noble1_amd64.deb
           dpkg-deb -I ./*.deb
           sha256sum ./*.deb > SHA256SUMS
       - name: Verify installation and GUI

@@ -1,0 +1,86 @@
+name: Aegisub for Ubuntu 24.04 and Mint 22
+on:
+  push:
+    paths: ['.github/workflows/build.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: TypesettingTools/Aegisub
+          ref: 088ca6caa878209e279871f8897273f49342372b
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install build tools on runner
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build build-essential libx11-dev libfreetype6-dev pkg-config libfontconfig1-dev libass-dev libasound2-dev libffms2-dev intltool libboost-chrono-dev libboost-locale-dev libhunspell-dev libcurl4-openssl-dev libuchardet-dev libwxgtk3.2-dev libportal-gtk3-dev libpulse-dev libfftw3-dev libicu-dev xvfb xauth xdotool gettext libgl-dev
+          pipx install meson
+      - name: Configure
+        run: meson setup build --prefix=/usr --buildtype=release -Db_pch=false -Dtests=false -Dffms2=enabled -Dlibpulse=enabled -Dalsa=enabled -Denable_update_checker=false
+      - name: Compile and stage
+        run: |
+          meson compile -C build -j 4
+          meson install -C build --destdir "$PWD/pkg" --strip --skip-subprojects
+          find pkg/usr/bin
+      - name: Create Debian package
+        run: |
+          mkdir -p pkg/DEBIAN pkg/usr/share/doc/aegisub debian
+          cp LICENCE pkg/usr/share/doc/aegisub/copyright
+          printf 'Source: aegisub\nSection: video\nPriority: optional\nMaintainer: komenome <komenome@users.noreply.github.com>\n\nPackage: aegisub\nArchitecture: amd64\nDescription: Advanced subtitle editor\n' > debian/control
+          deps=$(dpkg-shlibdeps -O pkg/usr/bin/aegisub | sed 's/^shlibs:Depends=//')
+          test -n "$deps"
+          cat > pkg/DEBIAN/control <<CONTROL
+          Package: aegisub
+          Version: 3.5.1-1~noble1
+          Architecture: amd64
+          Section: video
+          Priority: optional
+          Maintainer: komenome <komenome@users.noreply.github.com>
+          Homepage: https://github.com/TypesettingTools/Aegisub
+          Depends: $deps
+          Conflicts: aegisub-l10n
+          Replaces: aegisub-l10n
+          Description: Advanced subtitle editor with audio and video preview
+           Unofficial build for Ubuntu 24.04 and Linux Mint 22.
+          CONTROL
+          dpkg-deb --build --root-owner-group pkg aegisub_3.5.1-1~noble1_amd64.deb
+          dpkg-deb -I ./*.deb
+          sha256sum ./*.deb > SHA256SUMS
+      - name: Verify installation and GUI
+        run: |
+          sudo apt-get install -y ./*.deb
+          dpkg -V aegisub
+          xvfb-run -a bash -ec '
+            /usr/bin/aegisub &
+            pid=$!
+            timeout 45 xdotool search --sync --onlyvisible --name "Aegisub" getwindowname
+            sleep 4
+            kill -0 "$pid"
+            kill "$pid"
+          '
+      - uses: actions/upload-artifact@v4
+        with:
+          name: noble
+          path: |
+            *.deb
+            SHA256SUMS
+  release:
+    needs: package
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: noble
+      - name: Publish verified package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum -c SHA256SUMS
+          gh release create v3.5.1-noble.1 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Aegisub 3.5.1 for Linux Mint 22 and Ubuntu 24.04 (amd64)" --notes 'Unofficial build of [TypesettingTools/Aegisub v3.5.1](https://github.com/TypesettingTools/Aegisub/tree/088ca6caa878209e279871f8897273f49342372b). Download the .deb and open with your package installer. Includes translations and replaces aegisub-l10n.' ./*.deb SHA256SUMS
